@@ -18,6 +18,13 @@ import fc from 'fast-check';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const vectors = JSON.parse(readFileSync(new URL('vectors.json', import.meta.url)));
 const acvp = JSON.parse(gunzipSync(readFileSync(new URL('acvp/vectors.json.gz', import.meta.url))));
+const wycheproof = JSON.parse(gunzipSync(readFileSync(new URL('wycheproof/vectors.json.gz', import.meta.url))));
+// Cases per parameter set in the pinned Wycheproof revision that the adapter protocol can express.
+const wycheproofCounts = {
+  44: { deterministic: 74, hedged: 1, verify: 180 },
+  65: { deterministic: 84, hedged: 1, verify: 210 },
+  87: { deterministic: 75, hedged: 1, verify: 241 },
+};
 const batchDir = mkdtempSync(join(tmpdir(), 'ml-dsa-batch-'));
 const batchFile = join(batchDir, 'requests.json');
 process.on('exit', () => rmSync(batchDir, { recursive: true, force: true }));
@@ -143,6 +150,28 @@ function acvpAnswers(level) {
   console.log(`ML-DSA-${level} ACVP: ${counts.deterministic} deterministic signing and ${counts.verify} verification cases passed across ${Object.keys(backends).length} backends; ${counts.hedged} hedged signing cases passed across ${fixedRandomness.size}`);
 }
 
+/** Check each backend against Wycheproof's crafted edge cases: exact signatures, rejections and verdicts. */
+function wycheproofAnswers(level) {
+  const counts = { deterministic: 0, hedged: 0, verify: 0 };
+  for (const { file, mode, tests } of wycheproof.filter(group => group.level === level)) {
+    counts[mode] += tests.length;
+    const requests = tests.map(test => test.request);
+    for (const [name, run] of Object.entries(backends)) {
+      if (mode === 'hedged' && !fixedRandomness.has(name)) continue;
+      const answers = run(level, requests);
+      tests.forEach(({ tcId, flags, comment, expected, pk }, i) => {
+        const label = `${name} ML-DSA-${level} Wycheproof ${file} tcId ${tcId} (${flags.join(', ')}: ${comment})`;
+        // Verification expects a verdict. Signing with an overlong context expects null.
+        if (mode === 'verify' || expected === null) return assert.ok(answers[i] === expected, label);
+        assert.ok(answers[i]?.sig === expected, `${label} sig`);
+        assert.ok(answers[i].pk === pk, `${label} pk`);
+      });
+    }
+  }
+  assert.deepEqual(counts, wycheproofCounts[level], 'pinned Wycheproof case counts');
+  console.log(`ML-DSA-${level} Wycheproof: ${counts.deterministic} deterministic signing and ${counts.verify} verification cases passed across ${Object.keys(backends).length} backends; ${counts.hedged} hedged signing cases passed across ${fixedRandomness.size}`);
+}
+
 /** Compare canonical encodings, then feed distinct valid and altered inputs to every verifier. */
 function* caseSteps(level, { seed, message, context, rnd, bit }) {
   const sign = { op: 'sign', seed, message, context };
@@ -216,6 +245,7 @@ for (const level of levels) {
   console.log(`ML-DSA-${level}: seed ${randomSeed}, ${runs} generated cases`);
   knownAnswers(level);
   acvpAnswers(level);
+  wycheproofAnswers(level);
   if (values.case) {
     checkCases(level, [JSON.parse(values.case)]);
     console.log(`ML-DSA-${level}: replay passed`);

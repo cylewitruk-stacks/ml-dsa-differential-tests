@@ -21,7 +21,7 @@ All seven support deterministic signing and verify both signature types. Five ad
 | Rust | `fips204` 0.5.0 | Yes |
 | Go | Cloudflare CIRCL 1.6.3 | No |
 | JavaScript | `@noble/post-quantum` 0.7.0 | Yes |
-| Python | `dilithium-py` 1.4.0 | No |
+| Python | `dilithium-py` 1.5.1 | No |
 | C | OpenSSL libcrypto 3.5+ (EVP) | Yes |
 | Java | Bouncy Castle `bcprov-jdk18on` 1.87 (`MLDSASigner`) | Yes |
 
@@ -72,6 +72,30 @@ Regenerate the NIST fixture with the importer.
 
 ```sh
 python3 acvp/import_vectors.py
+```
+
+</details>
+
+### Wycheproof vectors
+
+Each parameter set also runs Wycheproof's crafted edge cases offline. They target invalid hint encodings, out-of-range signature coefficients, rejection-loop boundaries, signing that needs many iterations, and wrong-length keys and signatures.
+
+| Operation | ML-DSA-44 | ML-DSA-65 | ML-DSA-87 | Expected result | Libraries |
+| ---- | ---- | ---- | ---- | ---- | ---- |
+| Deterministic signing | 74 | 84 | 75 | Exact signature and public key bytes. One case per set must reject a 256-byte context | 7 |
+| Hedged signing | 1 | 1 | 1 | Exact signature bytes with Wycheproof's randomness | 5 |
+| Verification | 180 | 210 | 241 | Published verdict: 77, 79, and 71 accept; the rest reject | 7 |
+
+<details>
+<summary>Vector source, exclusions, and regeneration</summary>
+
+- [Wycheproof fixture](wycheproof/vectors.json.gz) includes every verification case and every seed-format signing case the adapter protocol can express, from the pinned revision. Failures report the implementation, parameter set, upstream file, case ID, flags, and comment. Wycheproof is licensed under Apache-2.0. [Source](https://github.com/C2SP/wycheproof/tree/c0cfeee0654850a5f407628a00381e6e685227cd/testvectors_v1)
+- **Not imported.** `Sign_internal` cases that supply μ in place of a message, seeds that are not 32 bytes, and the expanded-key signing files (`mldsa_*_sign_noseed_test.json`). The adapter protocol has no request for these.
+
+Regenerate the Wycheproof fixture with the importer.
+
+```sh
+python3 wycheproof/import_vectors.py
 ```
 
 </details>
