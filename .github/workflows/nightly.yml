@@ -20,29 +20,7 @@ jobs:
           echo "ML_DSA_SEED=$seed" >> "$GITHUB_ENV"
           echo "Seed: $seed"
           echo "Replay commit \`$GITHUB_SHA\` with \`npm test -- --batch --runs 1000 --seed=$seed\`." >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          cache: npm
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install native and Python dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libssl-dev libjson-c-dev pkg-config python3-venv
-          pkg-config --atleast-version=3.5 libcrypto
-          python3 -m venv .venv
-          .venv/bin/python -m pip install -r requirements.txt
-      - name: Build all adapters
-        run: |
-          npm ci
-          npm run build
+      - uses: ./.github/actions/build
       - name: Run all three parameter sets
         shell: bash
         run: |

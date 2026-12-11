@@ -21,7 +21,7 @@ All seven support deterministic signing and verify both signature types. Five ad
 | Rust | `fips204` 0.5.0 | Yes |
 | Go | Cloudflare CIRCL 1.6.3 | No |
 | JavaScript | `@noble/post-quantum` 0.7.0 | Yes |
-| Python | `dilithium-py` 1.4.0 | No |
+| Python | `dilithium-py` 1.5.1 | No |
 | C | OpenSSL libcrypto 3.5+ (EVP) | Yes |
 | Java | Bouncy Castle `bcprov-jdk18on` 1.87 (`MLDSASigner`) | Yes |
 
@@ -46,6 +46,13 @@ The default run checks the fixed cases and **20 generated cases per parameter se
 npm test -- --level 65 --runs 200 --seed 204
 ```
 
+To run without a backend you cannot build, skip it by name. The result lines report the reduced backend count. This example runs without a JDK.
+
+```sh
+npm run build:rust && npm run build:go && npm run build:c
+npm test -- --skip bouncycastle
+```
+
 ## What gets checked
 
 - **Keys and signatures.** Compare packed public keys, expanded secret keys, and deterministic signatures byte for byte. Check their FIPS lengths and compare hedged signatures across the five supporting libraries.
@@ -65,18 +72,46 @@ Each parameter set runs **45 offline cases** against NIST’s published answers.
 <details>
 <summary>Vector sources and regeneration</summary>
 
-- [NIST fixture](acvp/vectors.json.gz) includes all external, pure verification cases and seed-format signing cases from the pinned ACVP revision. Failures report the implementation, parameter set, operation, group ID, and case ID. [Signing source](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigGen-FIPS204-tr1) · [Verification source](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigVer-FIPS204)
+- [NIST fixture](fixtures/acvp/vectors.json) includes all external, pure verification cases and seed-format signing cases from the pinned ACVP revision. Failures report the implementation, parameter set, operation, group ID, and case ID. [Signing source](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigGen-FIPS204-tr1) · [Verification source](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigVer-FIPS204)
 - [Additional known answers](vectors.json) record SHA-256 fingerprints of the first ACVP key-generation and Wycheproof seed-sign cases for each parameter set. [ACVP source](https://github.com/cloudflare/circl/tree/v1.6.3/sign/mldsa/testdata/ML-DSA-keyGen-FIPS204) · [Wycheproof source](https://github.com/cloudflare/circl/tree/v1.6.3/sign/schemes/testdata/wycheproof)
 
 Regenerate the NIST fixture with the importer.
 
 ```sh
-python3 acvp/import_vectors.py
+python3 fixtures/acvp/import_vectors.py
 ```
 
 </details>
 
-## Nightly runs and larger campaigns
+### Wycheproof vectors
+
+Each parameter set also runs Wycheproof's crafted edge cases offline. They target invalid hint encodings, out-of-range signature coefficients, rejection-loop boundaries, signing that needs many iterations, and wrong-length keys and signatures.
+
+| Operation | ML-DSA-44 | ML-DSA-65 | ML-DSA-87 | Expected result | Libraries |
+| ---- | ---- | ---- | ---- | ---- | ---- |
+| Deterministic signing | 74 | 84 | 75 | Exact signature and public key bytes. One case per set must reject a 256-byte context | 7 |
+| Hedged signing | 1 | 1 | 1 | Exact signature bytes with Wycheproof's randomness | 5 |
+| Hedged signing with zero randomness | 74 | 84 | 75 | The deterministic signing answers, reproduced through the randomized signing interface with 32 zero bytes | 5 |
+| Verification | 180 | 210 | 241 | Published verdict: 77, 79, and 71 accept; the rest reject | 7 |
+| Verification of signing vectors | 3 | 9 | 9 | Accept each distinct published signature that the verification file lacks, including the hedged ones | 7 |
+
+<details>
+<summary>Vector source, exclusions, and regeneration</summary>
+
+- [Wycheproof fixture](fixtures/wycheproof/vectors.json) includes every verification case and every seed-format signing case the adapter protocol can express, from the pinned revision. Failures report the implementation, parameter set, upstream file, case ID, flags, and comment. The vectors are copyright The Wycheproof Authors and licensed under Apache-2.0. The fixture directory includes the [license](fixtures/wycheproof/LICENSE) and a [notice of changes](fixtures/wycheproof/README.md). [Source](https://github.com/C2SP/wycheproof/tree/c0cfeee0654850a5f407628a00381e6e685227cd/testvectors_v1)
+- **Not imported.** `Sign_internal` cases that supply μ in place of a message, seeds that are not 32 bytes, and the expanded-key signing files (`mldsa_*_sign_noseed_test.json`). The adapter protocol has no request for these.
+
+Regenerate the Wycheproof fixture with the importer.
+
+```sh
+python3 fixtures/wycheproof/import_vectors.py
+```
+
+</details>
+
+## CI, nightly runs, and larger campaigns
+
+**Pull request CI** runs every fixed NIST and Wycheproof vector plus 20 generated cases per parameter set across all seven implementations, with the fixed seed 204. [Workflow](.github/workflows/pull-request.yml)
 
 **Nightly CI** runs 1,000 generated cases per parameter set plus fixed cases at 02:17 UTC. Each run draws a fresh seed, records the commit and replay command in the job summary, and uploads the log. Manual runs are available in Actions. [Workflow](.github/workflows/nightly.yml)
 

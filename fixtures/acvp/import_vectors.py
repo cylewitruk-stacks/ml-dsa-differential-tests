@@ -3,7 +3,6 @@
 
 """Regenerate the offline pure ML-DSA fixtures from the pinned NIST sample sets."""
 
-import gzip
 import json
 from pathlib import Path
 from urllib.request import urlopen
@@ -48,9 +47,21 @@ def extract(dataset, op):
                "tests": cases}
 
 
+def dump(fixtures, path):
+    """Write one test case per line so a revision bump is a readable diff."""
+    def compact(value):
+        return json.dumps(value, separators=(",", ":"))
+    groups = []
+    for group in fixtures:
+        header = compact({key: value for key, value in group.items() if key != "tests"})
+        cases = ",\n".join(compact(test) for test in group["tests"])
+        groups.append(f'{header[:-1]},"tests":[\n{cases}\n]}}')
+    # Path.write_text only accepts newline from Python 3.10.
+    with path.open("w", encoding="utf-8", newline="\n") as out:
+        out.write("[\n" + ",\n".join(groups) + "\n]\n")
+
+
 if __name__ == "__main__":
     fixtures = [*extract("ML-DSA-sigGen-FIPS204-tr1", "sign"),
                 *extract("ML-DSA-sigVer-FIPS204", "verify")]
-    path = Path(__file__).with_name("vectors.json.gz")
-    with path.open("wb") as out, gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0) as archive:
-        archive.write(json.dumps(fixtures, separators=(",", ":")).encode())
+    dump(fixtures, Path(__file__).with_name("vectors.json"))

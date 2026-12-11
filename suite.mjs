@@ -10,14 +10,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gunzipSync } from 'node:zlib';
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { caseInputs, generatedCases, hex, sizes } from './inputs.mjs';
 import fc from 'fast-check';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const vectors = JSON.parse(readFileSync(new URL('vectors.json', import.meta.url)));
-const acvp = JSON.parse(gunzipSync(readFileSync(new URL('acvp/vectors.json.gz', import.meta.url))));
+const acvp = JSON.parse(readFileSync(new URL('fixtures/acvp/vectors.json', import.meta.url)));
+const wycheproof = JSON.parse(readFileSync(new URL('fixtures/wycheproof/vectors.json', import.meta.url)));
+// Cases per parameter set in the pinned Wycheproof revision that the adapter protocol can express.
+const wycheproofCounts = {
+  44: { deterministic: 74, hedged: 1, verify: 180, signedOnly: 3 },
+  65: { deterministic: 84, hedged: 1, verify: 210, signedOnly: 9 },
+  87: { deterministic: 75, hedged: 1, verify: 241, signedOnly: 9 },
+};
 const batchDir = mkdtempSync(join(tmpdir(), 'ml-dsa-batch-'));
 const batchFile = join(batchDir, 'requests.json');
 process.on('exit', () => rmSync(batchDir, { recursive: true, force: true }));
@@ -27,6 +33,7 @@ const { values } = parseArgs({ options: {
   runs: { type: 'string', default: '20' }, seed: { type: 'string' },
   path: { type: 'string' }, level: { type: 'string' },
   candidate: { type: 'string' }, case: { type: 'string' },
+  skip: { type: 'string', multiple: true },
 } });
 
 /** Hash the decoded bytes for comparison to the published fixture fingerprints. */
@@ -94,6 +101,15 @@ const backends = {
 };
 const fixedRandomness = new Set(['noble', 'rustcrypto', 'fips204', 'openssl', 'bouncycastle']);
 if (values.candidate) backends.candidate = external(values.candidate);
+// An explicit opt-out for a backend that cannot be built locally. noble stays as the reference.
+const skipped = values.skip ?? [];
+for (const name of skipped) {
+  assert.ok(name !== 'noble' && Object.hasOwn(backends, name),
+    `--skip expects one of ${Object.keys(backends).filter(key => key !== 'noble').join(', ')}`);
+  delete backends[name];
+  fixedRandomness.delete(name);
+}
+if (skipped.length) console.warn(`Skipping ${skipped.join(', ')}: results cover ${Object.keys(backends).length} backends`);
 
 /** Flip exactly one bit, preserving encoded length. */
 function flip(encoded, bit) {
@@ -141,6 +157,57 @@ function acvpAnswers(level) {
   }
   assert.deepEqual(counts, { deterministic: 15, hedged: 15, verify: 15 }, 'pinned ACVP case counts');
   console.log(`ML-DSA-${level} ACVP: ${counts.deterministic} deterministic signing and ${counts.verify} verification cases passed across ${Object.keys(backends).length} backends; ${counts.hedged} hedged signing cases passed across ${fixedRandomness.size}`);
+}
+
+/** Check each backend against Wycheproof's crafted edge cases: exact signatures, rejections and verdicts. */
+function wycheproofAnswers(level) {
+  const groups = wycheproof.filter(group => group.level === level);
+  const counts = { deterministic: 0, hedged: 0, verify: 0, signedOnly: 0 };
+  for (const { file, mode, tests } of groups) {
+    counts[mode] += tests.length;
+    const requests = tests.map(test => test.request);
+    // Wycheproof asks randomized signing interfaces to also reproduce the vectors without rnd, given 32 zero bytes.
+    const zeroRandomness = requests.map(request => ({ ...request, rnd: '00'.repeat(32) }));
+    for (const [name, run] of Object.entries(backends)) {
+      const hedgedSigner = fixedRandomness.has(name);
+      if (mode === 'hedged' && !hedgedSigner) continue;
+      const batches = [['', requests]];
+      if (mode === 'deterministic' && hedgedSigner) batches.push([' with zero randomness', zeroRandomness]);
+      for (const [variant, batch] of batches) {
+        const answers = run(level, batch);
+        tests.forEach(({ tcId, flags, comment, expected, pk }, i) => {
+          const label = `${name} ML-DSA-${level} Wycheproof ${file} tcId ${tcId}${variant} (${flags.join(', ')}: ${comment})`;
+          // Verification expects a verdict. Signing with an overlong context expects null.
+          if (mode === 'verify' || expected === null) return assert.ok(answers[i] === expected, label);
+          assert.ok(answers[i]?.sig === expected, `${label} sig`);
+          assert.ok(answers[i].pk === pk, `${label} pk`);
+        });
+      }
+    }
+  }
+
+  // A valid signing vector is also a verification input. Check each distinct one the verification file lacks.
+  const key = ({ pk, sig, message, context }) => [pk, sig, message, context].join(':');
+  const seen = new Set(groups.filter(group => group.mode === 'verify').flatMap(group => group.tests.map(test => key(test.request))));
+  const signed = [];
+  for (const { file, mode, tests } of groups) {
+    if (mode === 'verify') continue;
+    for (const { tcId, expected, pk, request: { message, context } } of tests) {
+      const request = { op: 'verify', pk, sig: expected, message, context };
+      if (expected === null || seen.has(key(request))) continue;
+      seen.add(key(request));
+      signed.push({ file, tcId, request });
+    }
+  }
+  counts.signedOnly = signed.length;
+  for (const [name, run] of Object.entries(backends)) {
+    const answers = run(level, signed.map(({ request }) => request));
+    signed.forEach(({ file, tcId }, i) => {
+      assert.ok(answers[i] === true, `${name} ML-DSA-${level} Wycheproof ${file} tcId ${tcId} published signature must verify`);
+    });
+  }
+  assert.deepEqual(counts, wycheproofCounts[level], 'pinned Wycheproof case counts');
+  console.log(`ML-DSA-${level} Wycheproof: ${counts.deterministic} deterministic signing and ${counts.verify} verification cases passed across ${Object.keys(backends).length} backends, which also verified ${counts.signedOnly} signatures found only in the signing vectors; ${counts.hedged} hedged and ${counts.deterministic} zero-randomness signing cases passed across ${fixedRandomness.size}`);
 }
 
 /** Compare canonical encodings, then feed distinct valid and altered inputs to every verifier. */
@@ -216,6 +283,7 @@ for (const level of levels) {
   console.log(`ML-DSA-${level}: seed ${randomSeed}, ${runs} generated cases`);
   knownAnswers(level);
   acvpAnswers(level);
+  wycheproofAnswers(level);
   if (values.case) {
     checkCases(level, [JSON.parse(values.case)]);
     console.log(`ML-DSA-${level}: replay passed`);
@@ -250,7 +318,8 @@ for (const level of levels) {
   if (result.failed) {
     console.error(`ML-DSA-${level} failed after ${result.numShrinks} shrinks: ${result.errorInstance}`);
     const candidateArg = values.candidate ? ` --candidate '${values.candidate.replaceAll("'", `'"'"'`)}'` : '';
-    const command = `npm test -- --level ${level}${candidateArg}`;
+    const skipArg = skipped.map(name => ` --skip ${name}`).join('');
+    const command = `npm test -- --level ${level}${candidateArg}${skipArg}`;
     console.error(`Replay: ${command} --case '${JSON.stringify(result.counterexample[0])}'`);
     console.error(`fast-check: ${command} --runs ${runs} --seed=${result.seed} --path '${result.counterexamplePath}'`);
     process.exitCode = 1;
