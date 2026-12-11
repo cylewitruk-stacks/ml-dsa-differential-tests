@@ -20,9 +20,9 @@ const acvp = JSON.parse(readFileSync(new URL('fixtures/acvp/vectors.json', impor
 const wycheproof = JSON.parse(readFileSync(new URL('fixtures/wycheproof/vectors.json', import.meta.url)));
 // Cases per parameter set in the pinned Wycheproof revision that the adapter protocol can express.
 const wycheproofCounts = {
-  44: { deterministic: 74, hedged: 1, verify: 180 },
-  65: { deterministic: 84, hedged: 1, verify: 210 },
-  87: { deterministic: 75, hedged: 1, verify: 241 },
+  44: { deterministic: 74, hedged: 1, verify: 180, signedOnly: 3 },
+  65: { deterministic: 84, hedged: 1, verify: 210, signedOnly: 9 },
+  87: { deterministic: 75, hedged: 1, verify: 241, signedOnly: 9 },
 };
 const batchDir = mkdtempSync(join(tmpdir(), 'ml-dsa-batch-'));
 const batchFile = join(batchDir, 'requests.json');
@@ -161,8 +161,9 @@ function acvpAnswers(level) {
 
 /** Check each backend against Wycheproof's crafted edge cases: exact signatures, rejections and verdicts. */
 function wycheproofAnswers(level) {
-  const counts = { deterministic: 0, hedged: 0, verify: 0 };
-  for (const { file, mode, tests } of wycheproof.filter(group => group.level === level)) {
+  const groups = wycheproof.filter(group => group.level === level);
+  const counts = { deterministic: 0, hedged: 0, verify: 0, signedOnly: 0 };
+  for (const { file, mode, tests } of groups) {
     counts[mode] += tests.length;
     const requests = tests.map(test => test.request);
     for (const [name, run] of Object.entries(backends)) {
@@ -177,8 +178,29 @@ function wycheproofAnswers(level) {
       });
     }
   }
+
+  // A valid signing vector is also a verification input. Check each distinct one the verification file lacks.
+  const key = ({ pk, sig, message, context }) => [pk, sig, message, context].join(':');
+  const seen = new Set(groups.filter(group => group.mode === 'verify').flatMap(group => group.tests.map(test => key(test.request))));
+  const signed = [];
+  for (const { file, mode, tests } of groups) {
+    if (mode === 'verify') continue;
+    for (const { tcId, expected, pk, request: { message, context } } of tests) {
+      const request = { op: 'verify', pk, sig: expected, message, context };
+      if (expected === null || seen.has(key(request))) continue;
+      seen.add(key(request));
+      signed.push({ file, tcId, request });
+    }
+  }
+  counts.signedOnly = signed.length;
+  for (const [name, run] of Object.entries(backends)) {
+    const answers = run(level, signed.map(({ request }) => request));
+    signed.forEach(({ file, tcId }, i) => {
+      assert.ok(answers[i] === true, `${name} ML-DSA-${level} Wycheproof ${file} tcId ${tcId} published signature must verify`);
+    });
+  }
   assert.deepEqual(counts, wycheproofCounts[level], 'pinned Wycheproof case counts');
-  console.log(`ML-DSA-${level} Wycheproof: ${counts.deterministic} deterministic signing and ${counts.verify} verification cases passed across ${Object.keys(backends).length} backends; ${counts.hedged} hedged signing cases passed across ${fixedRandomness.size}`);
+  console.log(`ML-DSA-${level} Wycheproof: ${counts.deterministic} deterministic signing and ${counts.verify} verification cases passed across ${Object.keys(backends).length} backends, which also verified ${counts.signedOnly} signatures found only in the signing vectors; ${counts.hedged} hedged signing cases passed across ${fixedRandomness.size}`);
 }
 
 /** Compare canonical encodings, then feed distinct valid and altered inputs to every verifier. */
