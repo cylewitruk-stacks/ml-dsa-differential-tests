@@ -46,6 +46,13 @@ The default run checks the fixed cases and **20 generated cases per parameter se
 npm test -- --level 65 --runs 200 --seed 204
 ```
 
+To run without a backend you cannot build, skip it by name. The result lines report the reduced backend count. This example runs without a JDK.
+
+```sh
+npm run build:rust && npm run build:go && npm run build:c
+npm test -- --skip bouncycastle
+```
+
 ## What gets checked
 
 - **Keys and signatures.** Compare packed public keys, expanded secret keys, and deterministic signatures byte for byte. Check their FIPS lengths and compare hedged signatures across the five supporting libraries.

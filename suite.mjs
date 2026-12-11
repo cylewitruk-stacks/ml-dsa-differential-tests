@@ -33,6 +33,7 @@ const { values } = parseArgs({ options: {
   runs: { type: 'string', default: '20' }, seed: { type: 'string' },
   path: { type: 'string' }, level: { type: 'string' },
   candidate: { type: 'string' }, case: { type: 'string' },
+  skip: { type: 'string', multiple: true },
 } });
 
 /** Hash the decoded bytes for comparison to the published fixture fingerprints. */
@@ -100,6 +101,15 @@ const backends = {
 };
 const fixedRandomness = new Set(['noble', 'rustcrypto', 'fips204', 'openssl', 'bouncycastle']);
 if (values.candidate) backends.candidate = external(values.candidate);
+// An explicit opt-out for a backend that cannot be built locally. noble stays as the reference.
+const skipped = values.skip ?? [];
+for (const name of skipped) {
+  assert.ok(name !== 'noble' && Object.hasOwn(backends, name),
+    `--skip expects one of ${Object.keys(backends).filter(key => key !== 'noble').join(', ')}`);
+  delete backends[name];
+  fixedRandomness.delete(name);
+}
+if (skipped.length) console.warn(`Skipping ${skipped.join(', ')}: results cover ${Object.keys(backends).length} backends`);
 
 /** Flip exactly one bit, preserving encoded length. */
 function flip(encoded, bit) {
@@ -279,7 +289,8 @@ for (const level of levels) {
   if (result.failed) {
     console.error(`ML-DSA-${level} failed after ${result.numShrinks} shrinks: ${result.errorInstance}`);
     const candidateArg = values.candidate ? ` --candidate '${values.candidate.replaceAll("'", `'"'"'`)}'` : '';
-    const command = `npm test -- --level ${level}${candidateArg}`;
+    const skipArg = skipped.map(name => ` --skip ${name}`).join('');
+    const command = `npm test -- --level ${level}${candidateArg}${skipArg}`;
     console.error(`Replay: ${command} --case '${JSON.stringify(result.counterexample[0])}'`);
     console.error(`fast-check: ${command} --runs ${runs} --seed=${result.seed} --path '${result.counterexamplePath}'`);
     process.exitCode = 1;
