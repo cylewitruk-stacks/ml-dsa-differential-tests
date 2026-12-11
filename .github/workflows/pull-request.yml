@@ -1,0 +1,30 @@
+name: Pull request ML-DSA differential tests
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  differential:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/build
+      - name: Run fixed vectors and 20 generated cases per parameter set
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test -- --batch --runs 20 --seed=204 2>&1 | tee differential.log
+      - name: Save results and replay diagnostics
+        if: ${{ !cancelled() && hashFiles('differential.log') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: differential-${{ github.run_id }}-${{ github.run_attempt }}
+          path: differential.log
