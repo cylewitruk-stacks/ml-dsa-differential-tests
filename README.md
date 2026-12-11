@@ -1,26 +1,39 @@
 # ml-dsa-differential-tests
 
-Cross-language differential tests for FIPS 204 ML-DSA, with NIST vectors and reproducible property tests.
+Compare seven implementations of **ML-DSA-44, ML-DSA-65, and ML-DSA-87** using generated inputs and published test vectors. The suite exercises pure ML-DSA signing and verification on the original message and binary context. [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204)
 
-This standalone suite checks pure FIPS 204 ML-DSA-44, ML-DSA-65 and ML-DSA-87. It exercises the external signing interface on the original message and binary context. A candidate implementation can join the same tests through the adapter protocol below. [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204)
+## Cross-library coverage
 
-## Implementation map
+| Signing mode | Coverage per generated case |
+| ---- | ---- |
+| Deterministic | **7 signers × 7 verifiers** using the same key seed, message, and context |
+| Hedged | **5 signers × 7 verifiers** with an additional 32 bytes of shared signing randomness |
 
-| Implementation | Language | Deterministic keygen and signing | Signing with supplied randomness | Verifies all signatures |
-| ---- | ---- | ---- | ---- | ---- |
-| RustCrypto ml-dsa 0.1.3 | Rust | Yes | Yes | Yes |
-| fips204 0.5.0 | Rust | Yes | Yes | Yes |
-| Cloudflare CIRCL 1.6.3 | Go | Yes | | Yes |
-| noble-post-quantum 0.7.0 | JavaScript | Yes | Yes | Yes |
-| dilithium-py 1.4.0 | Python | Yes | | Yes |
-| OpenSSL libcrypto 3.5+ | C | Yes | Yes | Yes |
-| Bouncy Castle bcprov-jdk18on 1.87 | Java | Yes | Yes | Yes |
+For example, OpenSSL verifies RustCrypto `ml-dsa` signatures, and RustCrypto verifies OpenSSL signatures. The suite first requires byte-identical signatures from all signers in each mode. Every verifier then checks one copy of the agreed bytes.
 
-The C adapter links to the local libcrypto and uses its EVP interface. The Java adapter calls Bouncy Castle's lightweight `MLDSASigner` directly. Both pass the original bytes and context to the library. [OpenSSL ML-DSA signature API](https://docs.openssl.org/3.5/man7/EVP_SIGNATURE-ML-DSA/)
+<details>
+<summary>Implementations and versions</summary>
 
-## Run
+All seven support deterministic signing and verify both signature types. Five adapters also accept caller-supplied signing randomness.
 
-On macOS or Linux, install the repository Rust toolchain, Node 20.19+ with npm, Go 1.24+, Python 3.9+ with venv and pip, a C11 compiler, pkg-config, and a JDK 17+ with `java` and `javac` on PATH. The C build uses the libcrypto (OpenSSL 3.5+) and json-c development packages selected by pkg-config. Run `pkg-config --modversion libcrypto json-c` to check the selected versions. The first Java build downloads the pinned Bouncy Castle and Gson jars from Maven Central, checks their SHA-256 digests, and caches them under `java/build/`.
+| Language | Implementation | Accepts signing randomness |
+| ---- | ---- | ---- |
+| Rust | RustCrypto `ml-dsa` 0.1.3 | Yes |
+| Rust | `fips204` 0.5.0 | Yes |
+| Go | Cloudflare CIRCL 1.6.3 | No |
+| JavaScript | `@noble/post-quantum` 0.7.0 | Yes |
+| Python | `dilithium-py` 1.4.0 | No |
+| C | OpenSSL libcrypto 3.5+ (EVP) | Yes |
+| Java | Bouncy Castle `bcprov-jdk18on` 1.87 (`MLDSASigner`) | Yes |
+
+</details>
+
+## Run locally
+
+On macOS or Linux, install the following prerequisites.
+
+- **Toolchains.** Node 20.19+ with npm, the [pinned Rust toolchain](rust-toolchain.toml), Go 1.24+, Python 3.9+ with venv and pip, and JDK 17+.
+- **Native dependencies.** A C11 compiler, pkg-config, and development packages for OpenSSL 3.5+ and json-c. Check with `pkg-config --modversion libcrypto json-c`.
 
 ```sh
 npm ci
@@ -30,68 +43,93 @@ npm run build
 npm test
 ```
 
-The default run checks all seven implementations, with 20 generated cases per parameter set plus fixed cases. Use a seed to repeat a campaign or select one parameter set for a longer run.
+The default run checks the fixed cases and **20 generated cases per parameter set**. This example runs 200 repeatable cases for ML-DSA-65.
 
 ```sh
 npm test -- --level 65 --runs 200 --seed 204
 ```
 
-## Nightly CI
+## What gets checked
 
-GitHub Actions runs all seven backends and all three parameter sets at **02:17 UTC** each night. Each run draws a fresh signed 32-bit seed, records the commit and replay command in the job summary, and uploads the test log. Each level runs its fixed checks and 1,000 generated cases with the same seed. The Actions tab also supports manual runs. [Workflow](.github/workflows/nightly.yml)
+- **Keys and signatures.** Compare packed public keys, expanded secret keys, and deterministic signatures byte for byte. Check their FIPS lengths and compare hedged signatures across the five supporting libraries.
+- **Invalid inputs.** Every verifier must reject an altered key, message, context, or signature, plus truncated or extended keys and signatures.
+- **Boundaries.** Cover empty inputs, messages up to 4,096 bytes (including 135, 136, and 137 bytes around the SHAKE256 rate), and binary contexts up to 255 bytes. Signing and verification must reject a 256-byte context.
 
-## Larger campaigns and input audits
+### NIST vectors
 
-Use batch mode to group independent requests to a backend. The ordinary and batch runners use the same generator and assertions. A failed batch triggers a single-case replay of its seed for fast-check shrinking. The failed batch still fails the run if the individual replay succeeds.
+Each parameter set runs **45 offline cases** against NIST’s published answers.
+
+| Operation | Cases per set | Expected result | Libraries |
+| ---- | ---- | ---- | ---- |
+| Deterministic signing | 15 | Exact signature bytes | 7 |
+| Hedged signing | 15 | Exact signature bytes with NIST’s randomness | 5 |
+| Verification | 15 | 3 accept, 12 reject | 7 |
+
+<details>
+<summary>Vector sources and regeneration</summary>
+
+- [NIST fixture](acvp/vectors.json.gz) includes all external, pure verification cases and seed-format signing cases from the pinned ACVP revision. Failures report the implementation, parameter set, operation, group ID, and case ID. [Signing source](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigGen-FIPS204-tr1) · [Verification source](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigVer-FIPS204)
+- [Additional known answers](vectors.json) record SHA-256 fingerprints of the first ACVP key-generation and Wycheproof seed-sign cases for each parameter set. [ACVP source](https://github.com/cloudflare/circl/tree/v1.6.3/sign/mldsa/testdata/ML-DSA-keyGen-FIPS204) · [Wycheproof source](https://github.com/cloudflare/circl/tree/v1.6.3/sign/schemes/testdata/wycheproof)
+
+Regenerate the NIST fixture with the importer.
+
+```sh
+python3 acvp/import_vectors.py
+```
+
+</details>
+
+## Nightly runs and larger campaigns
+
+**Nightly CI** runs 1,000 generated cases per parameter set plus fixed cases at 02:17 UTC. Each run draws a fresh seed, records the commit and replay command in the job summary, and uploads the log. Manual runs are available in Actions. [Workflow](.github/workflows/nightly.yml)
+
+**Local batch run.** Exercise the same generator and checks at nightly scale with a repeatable seed.
 
 ```sh
 npm test -- --batch --runs 1000 --seed=204
+```
+
+**Resumable campaign.** Run 100 shards of 1,000 cases per parameter set. Repeat the command with the same checkout and adapters to resume from the checkpoints in `runs/`. Use a new seed after changing implementations.
+
+```sh
 npm run campaign -- --seed 204000000 --shards 100 --runs 1000 --jobs 12
+```
+
+**Audit the inputs.** Regenerate each shard, verify its recorded SHA-256 digest, and count distinct signing inputs.
+
+```sh
 npm run audit -- runs/204000000-100x1000/completed.jsonl
 ```
 
-The campaign command uses consecutive seeds, writes one log per level and seed, and checkpoints completed shards in `runs/`. Repeat the command with the same checkout and adapters to resume. Use a fresh run directory or a new seed after changing implementations. The audit regenerates the signed inputs and compares their SHA-256 digests with the recorded values.
+The December 2026 campaign passed all 300,000 generated cases. Each of the three parameter sets used the same 100,000 distinct key-seed, message, and context combinations.
 
-The December 2026 campaign passed 100,000 generated cases per level across all seven implementations. Its 100,000 distinct seed/message/context tuples were shared across levels.
+## Replay a failure
 
-## Properties and oracles
+fast-check shrinks a failing generated input and prints two commands.
 
-- For each 32-byte seed, every producer must emit identical packed public keys, expanded secret keys and deterministic signatures, with the FIPS lengths for that parameter set.
-- With independently generated 32-byte signing randomness, RustCrypto, noble, fips204, OpenSSL and Bouncy Castle must again produce identical signatures. All seven verifiers check both the deterministic and hedged outputs. Once producer bytes match, each verifier only needs to check each distinct signature once.
-- Every verifier must reject a changed key, message, context or signature, as well as truncated and extended key and signature encodings. Fixed cases cover empty inputs, a 255-byte binary context and rejection of a 256-byte context for both signing and verification. Generated messages range up to 4096 bytes and include lengths around the 136-byte SHAKE256 rate.
-- Each backend also runs published examples. For each level, `vectors.json` records SHA-256 fingerprints of the raw public and expanded secret keys from the first ACVP keyGen case and the raw deterministic signature from the first Wycheproof seed-sign case. Case IDs and inputs are included. The exact upstream files are preserved in [CIRCL's ACVP vectors](https://github.com/cloudflare/circl/tree/v1.6.3/sign/mldsa/testdata/ML-DSA-keyGen-FIPS204) and [CIRCL's Wycheproof vectors](https://github.com/cloudflare/circl/tree/v1.6.3/sign/schemes/testdata/wycheproof).
+- **`--case`** replays the minimized input directly. Save this form for a regression test that survives generator changes.
+- **`--seed` and `--path`** reproduce the failure with the pinned generator.
 
-### NIST signing and verification cases
+A failed batch automatically reruns individual cases for shrinking. A batch-only failure still fails the run. For fixed cases, rerun the reported parameter set with `--level`.
 
-The default run reads `acvp/vectors.json.gz` offline and compares each answer directly with NIST's expected result. The fixture contains every external, pure sigVer case and every external, pure **seed-format** sigGen case at ACVP-Server commit `c719d09ba78c58c8a2083f0967c23fafb2e088bc`. The selection matches the adapter's seed-based key interface. [Signing vectors](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigGen-FIPS204-tr1) · [Verification vectors](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigVer-FIPS204)
+## Add an implementation
 
-| Operation | NIST cases per parameter set | Expected result | Implementations |
-| ---- | ----: | ---- | ---- |
-| Deterministic signing | 15 | Exact signature bytes | All seven |
-| Hedged signing | 15 | Exact signature bytes using NIST's `rnd` | RustCrypto, fips204, noble, OpenSSL, Bouncy Castle |
-| Verification | 15 | 3 accept and 12 reject | All seven |
-
-RustCrypto's hedged cases call the public `sign_randomized` method with a test RNG that reads the supplied 32 bytes. A NIST mismatch reports the backend, parameter set, operation, group ID and case ID. Run `python3 acvp/import_vectors.py` from this directory to regenerate the fixture from the pinned upstream prompts and expected results.
-
-### Replay
-
-fast-check shrinks a failing generated case and prints two replay commands. The first carries the literal minimized seed, signing randomness, message, context and mutation bit. The second uses fast-check's seed and shrink path with the pinned generator. Preserve the literal case when adding a regression across generator changes. Fixed examples can be repeated with `--level`.
-
-## Add a candidate implementation
-
-Pass an adapter executable to run it alongside all seven implementations. Relative executable paths containing a slash resolve from this directory.
+Pass an adapter executable to test it alongside the seven built-in implementations.
 
 ```sh
-npm test -- --candidate /path/to/stacks-ml-dsa-adapter
+npm test -- --candidate /path/to/adapter
 ```
 
-The driver invokes the executable with one argument (`44`, `65` or `87`). It writes a JSON array to stdin and expects a JSON array of answers in the same order on stdout. All byte strings use lowercase hex. Each request uses one of two operations.
+<details>
+<summary>Adapter protocol</summary>
 
-| Operation | Input fields | Answer |
+The executable receives one argument (`44`, `65`, or `87`). Read a JSON array from stdin and write one answer per request, in order, as a JSON array on stdout. Encode bytes as lowercase hex.
+
+| `op` | Input fields | Answer |
 | ---- | ---- | ---- |
-| `sign` | `seed` (32 bytes), `message`, `context` | Object with `pk`, `sk` (FIPS expanded encoding) and `sig`, using zero signing randomness. Return JSON `null` when the library rejects an overlong context. |
-| `verify` | `pk`, `sig`, `message`, `context` | JSON boolean for the library's verification or decoding result. |
+| `sign` | `seed` (32 bytes), `message`, `context` | `{pk, sk, sig}` using the expanded secret-key encoding and zero signing randomness. Return `null` for an overlong context. |
+| `verify` | `pk`, `sig`, `message`, `context` | JSON boolean for acceptance or rejection. |
 
-Each request includes its operation in the `op` field. The five fixed-randomness signers also accept `rnd` on signing requests. The driver sends candidate adapters deterministic signing requests and both kinds of signature for verification. An unexpected adapter error should exit nonzero and write diagnostics to stderr.
+Candidates receive deterministic signing requests and verify both signature types. The five built-in hedged signers also accept `rnd`. On an unexpected error, write diagnostics to stderr and exit nonzero.
 
-The suite covers primitive interoperability. HashML-DSA, Stacks transaction serialization and consensus activation require separate test inputs when those interfaces are defined.
+</details>
