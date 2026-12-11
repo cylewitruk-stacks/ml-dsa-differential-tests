@@ -8,7 +8,8 @@ from pathlib import Path
 from urllib.request import urlopen
 
 REVISION = "c0cfeee0654850a5f407628a00381e6e685227cd"
-BASE = f"https://raw.githubusercontent.com/C2SP/wycheproof/{REVISION}/testvectors_v1"
+ROOT = f"https://raw.githubusercontent.com/C2SP/wycheproof/{REVISION}"
+BASE = f"{ROOT}/testvectors_v1"
 LEVELS = ("44", "65", "87")
 
 
@@ -77,3 +78,6 @@ def dump(fixtures, path):
 if __name__ == "__main__":
     fixtures = [group for level in LEVELS for group in (*sign(level), *verify(level))]
     dump(fixtures, Path(__file__).with_name("vectors.json"))
+    # Apache-2.0 section 4(a): ship the license from the same revision as the vectors.
+    with urlopen(f"{ROOT}/LICENSE") as response:
+        Path(__file__).with_name("LICENSE").write_bytes(response.read())

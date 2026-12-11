@@ -96,7 +96,7 @@ Each parameter set also runs Wycheproof's crafted edge cases offline. They targe
 <details>
 <summary>Vector source, exclusions, and regeneration</summary>
 
-- [Wycheproof fixture](fixtures/wycheproof/vectors.json) includes every verification case and every seed-format signing case the adapter protocol can express, from the pinned revision. Failures report the implementation, parameter set, upstream file, case ID, flags, and comment. Wycheproof is licensed under Apache-2.0. [Source](https://github.com/C2SP/wycheproof/tree/c0cfeee0654850a5f407628a00381e6e685227cd/testvectors_v1)
+- [Wycheproof fixture](fixtures/wycheproof/vectors.json) includes every verification case and every seed-format signing case the adapter protocol can express, from the pinned revision. Failures report the implementation, parameter set, upstream file, case ID, flags, and comment. The vectors are copyright The Wycheproof Authors and licensed under Apache-2.0. The fixture directory includes the [license](fixtures/wycheproof/LICENSE) and a [notice of changes](fixtures/wycheproof/README.md). [Source](https://github.com/C2SP/wycheproof/tree/c0cfeee0654850a5f407628a00381e6e685227cd/testvectors_v1)
 - **Not imported.** `Sign_internal` cases that supply μ in place of a message, seeds that are not 32 bytes, and the expanded-key signing files (`mldsa_*_sign_noseed_test.json`). The adapter protocol has no request for these.
 
 Regenerate the Wycheproof fixture with the importer.
