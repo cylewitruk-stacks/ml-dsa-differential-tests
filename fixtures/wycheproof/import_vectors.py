@@ -69,7 +69,9 @@ def dump(fixtures, path):
         header = compact({key: value for key, value in group.items() if key != "tests"})
         cases = ",\n".join(compact(test) for test in group["tests"])
         groups.append(f'{header[:-1]},"tests":[\n{cases}\n]}}')
-    path.write_text("[\n" + ",\n".join(groups) + "\n]\n", newline="\n")
+    # Path.write_text only accepts newline from Python 3.10.
+    with path.open("w", encoding="utf-8", newline="\n") as out:
+        out.write("[\n" + ",\n".join(groups) + "\n]\n")
 
 
 if __name__ == "__main__":
