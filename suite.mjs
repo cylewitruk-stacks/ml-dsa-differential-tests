@@ -166,16 +166,23 @@ function wycheproofAnswers(level) {
   for (const { file, mode, tests } of groups) {
     counts[mode] += tests.length;
     const requests = tests.map(test => test.request);
+    // Wycheproof asks randomized signing interfaces to also reproduce the vectors without rnd, given 32 zero bytes.
+    const zeroRandomness = requests.map(request => ({ ...request, rnd: '00'.repeat(32) }));
     for (const [name, run] of Object.entries(backends)) {
-      if (mode === 'hedged' && !fixedRandomness.has(name)) continue;
-      const answers = run(level, requests);
-      tests.forEach(({ tcId, flags, comment, expected, pk }, i) => {
-        const label = `${name} ML-DSA-${level} Wycheproof ${file} tcId ${tcId} (${flags.join(', ')}: ${comment})`;
-        // Verification expects a verdict. Signing with an overlong context expects null.
-        if (mode === 'verify' || expected === null) return assert.ok(answers[i] === expected, label);
-        assert.ok(answers[i]?.sig === expected, `${label} sig`);
-        assert.ok(answers[i].pk === pk, `${label} pk`);
-      });
+      const hedgedSigner = fixedRandomness.has(name);
+      if (mode === 'hedged' && !hedgedSigner) continue;
+      const batches = [['', requests]];
+      if (mode === 'deterministic' && hedgedSigner) batches.push([' with zero randomness', zeroRandomness]);
+      for (const [variant, batch] of batches) {
+        const answers = run(level, batch);
+        tests.forEach(({ tcId, flags, comment, expected, pk }, i) => {
+          const label = `${name} ML-DSA-${level} Wycheproof ${file} tcId ${tcId}${variant} (${flags.join(', ')}: ${comment})`;
+          // Verification expects a verdict. Signing with an overlong context expects null.
+          if (mode === 'verify' || expected === null) return assert.ok(answers[i] === expected, label);
+          assert.ok(answers[i]?.sig === expected, `${label} sig`);
+          assert.ok(answers[i].pk === pk, `${label} pk`);
+        });
+      }
     }
   }
 
@@ -200,7 +207,7 @@ function wycheproofAnswers(level) {
     });
   }
   assert.deepEqual(counts, wycheproofCounts[level], 'pinned Wycheproof case counts');
-  console.log(`ML-DSA-${level} Wycheproof: ${counts.deterministic} deterministic signing and ${counts.verify} verification cases passed across ${Object.keys(backends).length} backends, which also verified ${counts.signedOnly} signatures found only in the signing vectors; ${counts.hedged} hedged signing cases passed across ${fixedRandomness.size}`);
+  console.log(`ML-DSA-${level} Wycheproof: ${counts.deterministic} deterministic signing and ${counts.verify} verification cases passed across ${Object.keys(backends).length} backends, which also verified ${counts.signedOnly} signatures found only in the signing vectors; ${counts.hedged} hedged and ${counts.deterministic} zero-randomness signing cases passed across ${fixedRandomness.size}`);
 }
 
 /** Compare canonical encodings, then feed distinct valid and altered inputs to every verifier. */

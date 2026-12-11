@@ -91,6 +91,7 @@ Each parameter set also runs Wycheproof's crafted edge cases offline. They targe
 | ---- | ---- | ---- | ---- | ---- | ---- |
 | Deterministic signing | 74 | 84 | 75 | Exact signature and public key bytes. One case per set must reject a 256-byte context | 7 |
 | Hedged signing | 1 | 1 | 1 | Exact signature bytes with Wycheproof's randomness | 5 |
+| Hedged signing with zero randomness | 74 | 84 | 75 | The deterministic signing answers, reproduced through the randomized signing interface with 32 zero bytes | 5 |
 | Verification | 180 | 210 | 241 | Published verdict: 77, 79, and 71 accept; the rest reject | 7 |
 | Verification of signing vectors | 3 | 9 | 9 | Accept each distinct published signature that the verification file lacks, including the hedged ones | 7 |
 
