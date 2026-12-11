@@ -3,7 +3,6 @@
 
 """Regenerate the offline pure ML-DSA fixtures from the pinned Wycheproof vectors."""
 
-import gzip
 import json
 from pathlib import Path
 from urllib.request import urlopen
@@ -61,8 +60,18 @@ def sign(level):
         yield {"level": level, "file": name, "mode": mode, "tests": tests}
 
 
+def dump(fixtures, path):
+    """Write one test case per line so a revision bump is a readable diff."""
+    def compact(value):
+        return json.dumps(value, separators=(",", ":"))
+    groups = []
+    for group in fixtures:
+        header = compact({key: value for key, value in group.items() if key != "tests"})
+        cases = ",\n".join(compact(test) for test in group["tests"])
+        groups.append(f'{header[:-1]},"tests":[\n{cases}\n]}}')
+    path.write_text("[\n" + ",\n".join(groups) + "\n]\n", newline="\n")
+
+
 if __name__ == "__main__":
     fixtures = [group for level in LEVELS for group in (*sign(level), *verify(level))]
-    path = Path(__file__).with_name("vectors.json.gz")
-    with path.open("wb") as out, gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0) as archive:
-        archive.write(json.dumps(fixtures, separators=(",", ":")).encode())
+    dump(fixtures, Path(__file__).with_name("vectors.json"))

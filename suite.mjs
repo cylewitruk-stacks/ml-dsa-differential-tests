@@ -10,15 +10,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gunzipSync } from 'node:zlib';
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { caseInputs, generatedCases, hex, sizes } from './inputs.mjs';
 import fc from 'fast-check';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const vectors = JSON.parse(readFileSync(new URL('vectors.json', import.meta.url)));
-const acvp = JSON.parse(gunzipSync(readFileSync(new URL('fixtures/acvp/vectors.json.gz', import.meta.url))));
-const wycheproof = JSON.parse(gunzipSync(readFileSync(new URL('fixtures/wycheproof/vectors.json.gz', import.meta.url))));
+const acvp = JSON.parse(readFileSync(new URL('fixtures/acvp/vectors.json', import.meta.url)));
+const wycheproof = JSON.parse(readFileSync(new URL('fixtures/wycheproof/vectors.json', import.meta.url)));
 // Cases per parameter set in the pinned Wycheproof revision that the adapter protocol can express.
 const wycheproofCounts = {
   44: { deterministic: 74, hedged: 1, verify: 180 },

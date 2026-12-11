@@ -65,7 +65,7 @@ Each parameter set runs **45 offline cases** against NIST’s published answers.
 <details>
 <summary>Vector sources and regeneration</summary>
 
-- [NIST fixture](fixtures/acvp/vectors.json.gz) includes all external, pure verification cases and seed-format signing cases from the pinned ACVP revision. Failures report the implementation, parameter set, operation, group ID, and case ID. [Signing source](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigGen-FIPS204-tr1) · [Verification source](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigVer-FIPS204)
+- [NIST fixture](fixtures/acvp/vectors.json) includes all external, pure verification cases and seed-format signing cases from the pinned ACVP revision. Failures report the implementation, parameter set, operation, group ID, and case ID. [Signing source](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigGen-FIPS204-tr1) · [Verification source](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigVer-FIPS204)
 - [Additional known answers](vectors.json) record SHA-256 fingerprints of the first ACVP key-generation and Wycheproof seed-sign cases for each parameter set. [ACVP source](https://github.com/cloudflare/circl/tree/v1.6.3/sign/mldsa/testdata/ML-DSA-keyGen-FIPS204) · [Wycheproof source](https://github.com/cloudflare/circl/tree/v1.6.3/sign/schemes/testdata/wycheproof)
 
 Regenerate the NIST fixture with the importer.
@@ -89,7 +89,7 @@ Each parameter set also runs Wycheproof's crafted edge cases offline. They targe
 <details>
 <summary>Vector source, exclusions, and regeneration</summary>
 
-- [Wycheproof fixture](fixtures/wycheproof/vectors.json.gz) includes every verification case and every seed-format signing case the adapter protocol can express, from the pinned revision. Failures report the implementation, parameter set, upstream file, case ID, flags, and comment. Wycheproof is licensed under Apache-2.0. [Source](https://github.com/C2SP/wycheproof/tree/c0cfeee0654850a5f407628a00381e6e685227cd/testvectors_v1)
+- [Wycheproof fixture](fixtures/wycheproof/vectors.json) includes every verification case and every seed-format signing case the adapter protocol can express, from the pinned revision. Failures report the implementation, parameter set, upstream file, case ID, flags, and comment. Wycheproof is licensed under Apache-2.0. [Source](https://github.com/C2SP/wycheproof/tree/c0cfeee0654850a5f407628a00381e6e685227cd/testvectors_v1)
 - **Not imported.** `Sign_internal` cases that supply μ in place of a message, seeds that are not 32 bytes, and the expanded-key signing files (`mldsa_*_sign_noseed_test.json`). The adapter protocol has no request for these.
 
 Regenerate the Wycheproof fixture with the importer.
