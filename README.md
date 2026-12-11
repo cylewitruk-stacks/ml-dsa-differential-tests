@@ -11,8 +11,7 @@ Compare seven implementations of **ML-DSA-44, ML-DSA-65, and ML-DSA-87** using g
 
 For example, OpenSSL verifies RustCrypto `ml-dsa` signatures, and RustCrypto verifies OpenSSL signatures. The suite first requires byte-identical signatures from all signers in each mode. Every verifier then checks one copy of the agreed bytes.
 
-<details>
-<summary>Implementations and versions</summary>
+## Implementations tested
 
 All seven support deterministic signing and verify both signature types. Five adapters also accept caller-supplied signing randomness.
 
@@ -25,8 +24,6 @@ All seven support deterministic signing and verify both signature types. Five ad
 | Python | `dilithium-py` 1.4.0 | No |
 | C | OpenSSL libcrypto 3.5+ (EVP) | Yes |
 | Java | Bouncy Castle `bcprov-jdk18on` 1.87 (`MLDSASigner`) | Yes |
-
-</details>
 
 ## Run locally
 
