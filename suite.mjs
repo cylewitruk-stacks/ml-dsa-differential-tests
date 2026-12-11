@@ -17,8 +17,8 @@ import fc from 'fast-check';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const vectors = JSON.parse(readFileSync(new URL('vectors.json', import.meta.url)));
-const acvp = JSON.parse(gunzipSync(readFileSync(new URL('acvp/vectors.json.gz', import.meta.url))));
-const wycheproof = JSON.parse(gunzipSync(readFileSync(new URL('wycheproof/vectors.json.gz', import.meta.url))));
+const acvp = JSON.parse(gunzipSync(readFileSync(new URL('fixtures/acvp/vectors.json.gz', import.meta.url))));
+const wycheproof = JSON.parse(gunzipSync(readFileSync(new URL('fixtures/wycheproof/vectors.json.gz', import.meta.url))));
 // Cases per parameter set in the pinned Wycheproof revision that the adapter protocol can express.
 const wycheproofCounts = {
   44: { deterministic: 74, hedged: 1, verify: 180 },
