@@ -12,7 +12,12 @@ concurrency:
 
 jobs:
   differential:
-    runs-on: ubuntu-26.04
+    strategy:
+      # Let the other architecture finish, so a failure shows whether it is specific to one.
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04, ubuntu-26.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
@@ -26,5 +31,5 @@ jobs:
         if: ${{ !cancelled() && hashFiles('differential.log') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: differential-${{ github.run_id }}-${{ github.run_attempt }}
+          name: differential-${{ matrix.runner }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: differential.log

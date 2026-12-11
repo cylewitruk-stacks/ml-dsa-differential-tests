@@ -10,7 +10,12 @@ permissions:
 
 jobs:
   differential:
-    runs-on: ubuntu-26.04
+    strategy:
+      # Let the other architecture finish, so a failure shows whether it is specific to one.
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04, ubuntu-26.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
       - name: Choose and record the campaign seed
@@ -19,7 +24,7 @@ jobs:
           seed=$(python3 -c 'import secrets; print(secrets.randbits(32) - 2**31)')
           echo "ML_DSA_SEED=$seed" >> "$GITHUB_ENV"
           echo "Seed: $seed"
-          echo "Replay commit \`$GITHUB_SHA\` with \`npm test -- --batch --runs 1000 --seed=$seed\`." >> "$GITHUB_STEP_SUMMARY"
+          echo "Replay commit \`$GITHUB_SHA\` on ${{ matrix.runner }} with \`npm test -- --batch --runs 1000 --seed=$seed\`." >> "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/build
       - name: Run all three parameter sets
         shell: bash
@@ -30,5 +35,5 @@ jobs:
         if: ${{ !cancelled() && hashFiles('differential.log') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: differential-${{ github.run_id }}-${{ github.run_attempt }}
+          name: differential-${{ matrix.runner }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: differential.log

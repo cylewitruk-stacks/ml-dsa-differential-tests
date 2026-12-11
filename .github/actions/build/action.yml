@@ -4,6 +4,10 @@ description: Install the toolchains and dependencies, then build all adapters. R
 runs:
   using: composite
   steps:
+    - name: Record the CPU, which selects the hashing backend in some implementations
+      shell: bash
+      # Diagnostic only: never fail the build over it.
+      run: lscpu | grep -E '^(Architecture|Model name|Flags|Features):' || true
     - uses: actions/setup-node@v6
       with:
         node-version: '24'

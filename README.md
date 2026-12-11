@@ -111,9 +111,9 @@ python3 fixtures/wycheproof/import_vectors.py
 
 ## CI, nightly runs, and larger campaigns
 
-**Pull request CI** runs every fixed NIST and Wycheproof vector plus 20 generated cases per parameter set across all seven implementations, with the fixed seed 204. [Workflow](.github/workflows/pull-request.yml)
+**Pull request CI** runs every fixed NIST and Wycheproof vector plus 20 generated cases per parameter set across all seven implementations, with the fixed seed 204. It runs on x86-64 and 64-bit Arm. [Workflow](.github/workflows/pull-request.yml)
 
-**Nightly CI** runs 1,000 generated cases per parameter set plus fixed cases at 02:17 UTC. Each run draws a fresh seed, records the commit and replay command in the job summary, and uploads the log. Manual runs are available in Actions. [Workflow](.github/workflows/nightly.yml)
+**Nightly CI** runs 1,000 generated cases per parameter set plus fixed cases at 02:17 UTC, on x86-64 and 64-bit Arm. Each architecture draws its own fresh seed, records the commit and replay command in the job summary, and uploads the log. Manual runs are available in Actions. [Workflow](.github/workflows/nightly.yml)
 
 **Local batch run.** Exercise the same generator and checks at nightly scale with a repeatable seed.
 
